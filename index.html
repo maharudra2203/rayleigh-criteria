@@ -1,0 +1,1107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Telescope Resolving Power — Rayleigh Criterion Simulator</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@300;400;600;700&display=swap');
+
+  :root {
+    --bg: #070d14;
+    --panel: #0b1520;
+    --panel2: #0f1e2e;
+    --border: #1a3a5c;
+    --accent: #00d4ff;
+    --accent2: #ff6b35;
+    --accent3: #a8ff78;
+    --text: #c8dff0;
+    --text-dim: #5a8ab0;
+    --glow: 0 0 12px rgba(0,212,255,0.4);
+    --glow2: 0 0 12px rgba(255,107,53,0.4);
+    --mono: 'Share Tech Mono', monospace;
+    --sans: 'Exo 2', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Scanline overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.08) 2px,
+      rgba(0,0,0,0.08) 4px
+    );
+    pointer-events: none;
+    z-index: 1000;
+  }
+
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 14px 28px;
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    background: linear-gradient(90deg, #0b1520 0%, #091828 100%);
+    position: relative;
+  }
+
+  header::after {
+    content: '';
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  }
+
+  .logo {
+    width: 36px; height: 36px;
+    border: 1.5px solid var(--accent);
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+    box-shadow: var(--glow);
+    flex-shrink: 0;
+  }
+
+  h1 {
+    font-family: var(--sans);
+    font-weight: 700;
+    font-size: 1.15rem;
+    letter-spacing: 0.06em;
+    color: #fff;
+  }
+
+  .subtitle {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--text-dim);
+    letter-spacing: 0.12em;
+  }
+
+  .status-badge {
+    margin-left: auto;
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    padding: 4px 12px;
+    border-radius: 3px;
+    letter-spacing: 0.1em;
+    font-weight: 600;
+    transition: all 0.3s;
+  }
+  .status-resolved    { background: rgba(168,255,120,0.15); color: var(--accent3); border: 1px solid var(--accent3); box-shadow: 0 0 8px rgba(168,255,120,0.3); }
+  .status-limit       { background: rgba(0,212,255,0.12); color: var(--accent); border: 1px solid var(--accent); box-shadow: var(--glow); }
+  .status-unresolved  { background: rgba(255,107,53,0.15); color: var(--accent2); border: 1px solid var(--accent2); box-shadow: var(--glow2); }
+
+  .toggle-row {
+    display: flex; gap: 8px; margin-left: 20px;
+  }
+
+  .toggle-btn {
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    padding: 4px 10px;
+    border-radius: 2px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-dim);
+    cursor: pointer;
+    letter-spacing: 0.08em;
+    transition: all 0.2s;
+  }
+  .toggle-btn.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(0,212,255,0.08);
+  }
+  .toggle-btn:hover { color: var(--text); border-color: var(--text-dim); }
+
+  .main {
+    display: grid;
+    grid-template-columns: 260px 1fr;
+    grid-template-rows: auto auto;
+    gap: 0;
+    height: calc(100vh - 65px);
+  }
+
+  /* ── Control Panel ── */
+  .controls {
+    grid-row: 1 / 3;
+    border-right: 1px solid var(--border);
+    padding: 20px 16px;
+    overflow-y: auto;
+    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  .section-title {
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    letter-spacing: 0.2em;
+    color: var(--accent);
+    text-transform: uppercase;
+    margin-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 6px;
+  }
+
+  .slider-group { display: flex; flex-direction: column; gap: 14px; }
+
+  .slider-item label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.75rem;
+    color: var(--text);
+    margin-bottom: 6px;
+  }
+
+  .slider-item label span {
+    font-family: var(--mono);
+    color: var(--accent);
+    font-size: 0.8rem;
+  }
+
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 6px var(--accent);
+    cursor: pointer;
+    border: 2px solid var(--bg);
+  }
+
+  /* Metrics */
+  .metrics { display: flex; flex-direction: column; gap: 8px; }
+
+  .metric-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 7px 10px;
+    background: var(--panel2);
+    border-radius: 3px;
+    border: 1px solid var(--border);
+  }
+  .metric-row .label { font-size: 0.72rem; color: var(--text-dim); }
+  .metric-row .value {
+    font-family: var(--mono);
+    font-size: 0.82rem;
+    color: var(--accent);
+  }
+  .metric-row .value.warn { color: var(--accent2); }
+  .metric-row .value.good { color: var(--accent3); }
+
+  .export-btn {
+    width: 100%;
+    padding: 9px;
+    background: rgba(0,212,255,0.08);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    letter-spacing: 0.12em;
+    cursor: pointer;
+    border-radius: 3px;
+    transition: all 0.2s;
+    margin-top: auto;
+  }
+  .export-btn:hover { background: rgba(0,212,255,0.18); box-shadow: var(--glow); }
+
+  /* ── Right side panels ── */
+  .viz-top {
+    border-bottom: 1px solid var(--border);
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+
+  .viz-panel {
+    border-right: 1px solid var(--border);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+  }
+  .viz-panel:last-child { border-right: none; }
+
+  .panel-label {
+    font-family: var(--mono);
+    font-size: 0.58rem;
+    letter-spacing: 0.18em;
+    color: var(--text-dim);
+    padding: 7px 12px;
+    border-bottom: 1px solid var(--border);
+    text-transform: uppercase;
+    background: rgba(0,0,0,0.25);
+  }
+
+  canvas { display: block; }
+
+  .viz-bottom {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* zoom overlay */
+  .zoom-overlay {
+    position: absolute;
+    bottom: 8px; right: 8px;
+    background: rgba(0,212,255,0.1);
+    border: 1px solid var(--accent);
+    padding: 3px 8px;
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    color: var(--accent);
+    cursor: pointer;
+    border-radius: 2px;
+    z-index: 10;
+    transition: all 0.2s;
+  }
+  .zoom-overlay:hover { background: rgba(0,212,255,0.22); }
+
+  /* Coordinate axes labels */
+  .axis-label {
+    position: absolute;
+    font-family: var(--mono);
+    font-size: 0.55rem;
+    color: var(--text-dim);
+  }
+
+  .info-strip {
+    font-family: var(--mono);
+    font-size: 0.58rem;
+    color: var(--text-dim);
+    padding: 4px 12px;
+    border-top: 1px solid var(--border);
+    letter-spacing: 0.08em;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">🔭</div>
+  <div>
+    <h1>RAYLEIGH CRITERION SIMULATOR</h1>
+    <div class="subtitle">FRAUNHOFER DIFFRACTION · SODIUM DOUBLET · REAL-TIME</div>
+  </div>
+  <div class="toggle-row">
+    <button class="toggle-btn active" id="btnIdeal" onclick="setMode('ideal')">IDEAL</button>
+    <button class="toggle-btn" id="btnReal" onclick="setMode('real')">REAL</button>
+  </div>
+  <div class="status-badge status-limit" id="statusBadge">COMPUTING…</div>
+</header>
+
+<div class="main">
+
+  <!-- ═══ CONTROLS ═══ -->
+  <aside class="controls">
+
+    <div>
+      <div class="section-title">Optical Parameters</div>
+      <div class="slider-group">
+
+        <div class="slider-item">
+          <label>Aperture diameter <span id="lblA">5.0 cm</span></label>
+          <input type="range" id="slA" min="0.5" max="20" step="0.1" value="5.0">
+        </div>
+
+        <div class="slider-item">
+          <label>Wavelength λ₁ <span id="lblL1">589.0 nm</span></label>
+          <input type="range" id="slL1" min="380" max="750" step="1" value="589">
+        </div>
+
+        <div class="slider-item">
+          <label>Wavelength λ₂ <span id="lblL2">589.6 nm</span></label>
+          <input type="range" id="slL2" min="380" max="750" step="0.1" value="589.6">
+        </div>
+
+        <div class="slider-item">
+          <label>Object distance D <span id="lblD">1000 m</span></label>
+          <input type="range" id="slD" min="10" max="10000" step="10" value="1000">
+        </div>
+
+        <div class="slider-item">
+          <label>Point separation d <span id="lblSep">14.4 mm</span></label>
+          <input type="range" id="slSep" min="0.1" max="200" step="0.1" value="14.4">
+        </div>
+
+        <div class="slider-item">
+          <label>Zoom factor <span id="lblZoom">1.0×</span></label>
+          <input type="range" id="slZoom" min="0.3" max="5" step="0.1" value="1.0">
+        </div>
+
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">Calculations</div>
+      <div class="metrics">
+        <div class="metric-row">
+          <span class="label">θ_Rayleigh</span>
+          <span class="value" id="mTheta">—</span>
+        </div>
+        <div class="metric-row">
+          <span class="label">RP = a / λ</span>
+          <span class="value" id="mRPtheo">—</span>
+        </div>
+        <div class="metric-row">
+          <span class="label">RP = D / d</span>
+          <span class="value" id="mRPprac">—</span>
+        </div>
+        <div class="metric-row">
+          <span class="label">% Error</span>
+          <span class="value" id="mErr">—</span>
+        </div>
+        <div class="metric-row">
+          <span class="label">Min resolvable d</span>
+          <span class="value" id="mMinD">—</span>
+        </div>
+        <div class="metric-row">
+          <span class="label">Dip at centre</span>
+          <span class="value" id="mDip">—</span>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-title">Legend</div>
+      <div style="display:flex;flex-direction:column;gap:6px;font-size:0.72rem;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <div style="width:24px;height:3px;background:#ffcc44;border-radius:2px;"></div>
+          <span style="color:var(--text-dim)">λ₁ pattern (Na-D₁)</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <div style="width:24px;height:3px;background:#ff8844;border-radius:2px;"></div>
+          <span style="color:var(--text-dim)">λ₂ pattern (Na-D₂)</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <div style="width:24px;height:3px;background:#ffffff;border-radius:2px;"></div>
+          <span style="color:var(--text-dim)">Combined intensity</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <div style="width:24px;height:1px;border-top:1px dashed var(--accent);"></div>
+          <span style="color:var(--text-dim)">Rayleigh limit</span>
+        </div>
+      </div>
+    </div>
+
+    <button class="export-btn" onclick="exportCSV()">⬇ EXPORT DATA (CSV)</button>
+  </aside>
+
+  <!-- ═══ TOP VIZ ROW ═══ -->
+  <div class="viz-top" style="height:200px;">
+
+    <!-- Optical Bench -->
+    <div class="viz-panel">
+      <div class="panel-label">◈ OPTICAL BENCH</div>
+      <canvas id="cvBench" style="flex:1;width:100%;"></canvas>
+    </div>
+
+    <!-- Eyepiece View -->
+    <div class="viz-panel">
+      <div class="panel-label">◈ EYEPIECE VIEW</div>
+      <canvas id="cvEye" style="flex:1;width:100%;"></canvas>
+      <div class="zoom-overlay" id="zoomLabel">100%</div>
+    </div>
+
+    <!-- 2D Airy Disk -->
+    <div class="viz-panel">
+      <div class="panel-label">◈ AIRY DISK (2D)</div>
+      <canvas id="cvAiry" style="flex:1;width:100%;"></canvas>
+    </div>
+
+  </div>
+
+  <!-- ═══ BOTTOM: INTENSITY GRAPH ═══ -->
+  <div class="viz-bottom">
+    <div class="panel-label">◈ INTENSITY vs ANGULAR POSITION — I(θ) = I₀ [sin(β)/β]²</div>
+    <canvas id="cvGraph" style="flex:1;width:100%;"></canvas>
+    <div class="info-strip" id="infoStrip">θ_Rayleigh = 1.22 λ / a · · · β = π·a·sin(θ) / λ</div>
+  </div>
+
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════
+//  STATE
+// ══════════════════════════════════════════════════════════
+let state = {
+  a:    0.05,       // aperture [m]
+  lam1: 589e-9,     // wavelength 1 [m]
+  lam2: 589.6e-9,   // wavelength 2 [m]
+  D:    1000,       // distance [m]
+  d:    0.0144,     // point separation [m]
+  zoom: 1.0,
+  mode: 'ideal',    // 'ideal' | 'real'
+  noiseAmt: 0.04,
+  animT: 0,
+};
+
+// ── Canvases ──────────────────────────────────────────────
+const cvBench = document.getElementById('cvBench');
+const cvEye   = document.getElementById('cvEye');
+const cvAiry  = document.getElementById('cvAiry');
+const cvGraph = document.getElementById('cvGraph');
+const ctxB = cvBench.getContext('2d');
+const ctxE = cvEye.getContext('2d');
+const ctxA = cvAiry.getContext('2d');
+const ctxG = cvGraph.getContext('2d');
+
+// ══════════════════════════════════════════════════════════
+//  PHYSICS CORE
+// ══════════════════════════════════════════════════════════
+
+/** Single-slit Fraunhofer intensity I(θ) normalised to 1 at θ=0.
+ *  β = π a sinθ / λ
+ *  I = (sinβ/β)^2   [sinc²]
+ */
+function fraunhofer(theta, a, lam) {
+  const sinT = Math.sin(theta);
+  const beta = (Math.PI * a * sinT) / lam;
+  if (Math.abs(beta) < 1e-10) return 1.0;
+  const sb = Math.sin(beta) / beta;
+  return sb * sb;
+}
+
+/** Two-source combined intensity at angular position theta.
+ *  Source 1 centred at -dTheta/2, Source 2 at +dTheta/2.
+ */
+function combinedIntensity(theta, a, lam1, lam2, dTheta) {
+  const I1 = fraunhofer(theta - dTheta / 2, a, lam1);
+  const I2 = fraunhofer(theta + dTheta / 2, a, lam2);
+  return { I1, I2, Itotal: I1 + I2 };
+}
+
+/** Rayleigh criterion angular limit: θ_R = 1.22 λ / a (circular) */
+function rayleighAngle(lam, a) {
+  return 1.22 * lam / a;   // radians
+}
+
+/** Angular separation between the two sources */
+function angularSep(D, d) {
+  return Math.atan(d / D);   // ≈ d/D for small angles
+}
+
+/** Build an intensity profile array over theta range */
+function buildProfile(a, lam1, lam2, D, d, N) {
+  const dTheta = angularSep(D, d);
+  const thetaR = rayleighAngle((lam1 + lam2) / 2, a);
+  // show ±4 Rayleigh widths, scaled by zoom
+  const range  = Math.max(thetaR * 4, dTheta * 2.5) / state.zoom;
+  const thetas = [], I1arr = [], I2arr = [], Itarr = [];
+  for (let i = 0; i < N; i++) {
+    const t = -range + (2 * range * i) / (N - 1);
+    const { I1, I2, Itotal } = combinedIntensity(t, a, lam1, lam2, dTheta);
+    thetas.push(t); I1arr.push(I1); I2arr.push(I2); Itarr.push(Itotal);
+  }
+  return { thetas, I1arr, I2arr, Itarr, range, dTheta, thetaR };
+}
+
+/** Logarithmic brightness mapping for canvas pixels (mimics eye) */
+function logBright(I, gamma) {
+  // log scale: perceived = log(1 + k*I) / log(1+k)
+  const k = 50;
+  return Math.pow(Math.log(1 + k * Math.max(0, I)) / Math.log(1 + k), gamma);
+}
+
+/** Wavelength → approximate sRGB [r,g,b] 0-255 */
+function wavToRGB(nm) {
+  let r, g, b;
+  if      (nm < 380) { r=0.3; g=0; b=0.3; }
+  else if (nm < 440) { r=(440-nm)/60; g=0; b=1; }
+  else if (nm < 490) { r=0; g=(nm-440)/50; b=1; }
+  else if (nm < 510) { r=0; g=1; b=(510-nm)/20; }
+  else if (nm < 580) { r=(nm-510)/70; g=1; b=0; }
+  else if (nm < 645) { r=1; g=(645-nm)/65; b=0; }
+  else               { r=1; g=0; b=0; }
+  return [Math.round(r*255), Math.round(g*255), Math.round(b*255)];
+}
+
+// ══════════════════════════════════════════════════════════
+//  RENDER: INTENSITY GRAPH
+// ══════════════════════════════════════════════════════════
+function renderGraph() {
+  const W = cvGraph.width, H = cvGraph.height;
+  const ctx = ctxG;
+  const N = W;
+  const pad = { l: 54, r: 20, t: 16, b: 36 };
+  const gW = W - pad.l - pad.r;
+  const gH = H - pad.t - pad.b;
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#070d14';
+  ctx.fillRect(0, 0, W, H);
+
+  const { thetas, I1arr, I2arr, Itarr, range, dTheta, thetaR } =
+    buildProfile(state.a, state.lam1, state.lam2, state.D, state.d, N);
+
+  // Add noise if real mode
+  const noisy = (arr) => arr.map(v => {
+    const n = state.mode === 'real' ? (Math.random() - 0.5) * 2 * state.noiseAmt : 0;
+    return Math.max(0, v + n);
+  });
+
+  const It = noisy(Itarr);
+  const I1 = noisy(I1arr);
+  const I2 = noisy(I2arr);
+
+  // normalise to max of combined
+  const maxI = Math.max(...It);
+  const norm = v => v / (maxI || 1);
+
+  // Grid lines
+  ctx.strokeStyle = '#1a3a5c';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = pad.t + gH - (i / 4) * gH;
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(pad.l + gW, y); ctx.stroke();
+    ctx.fillStyle = '#3a6080';
+    ctx.font = '9px Share Tech Mono';
+    ctx.fillText((i / 4 * 100).toFixed(0) + '%', pad.l - 38, y + 3);
+  }
+
+  // Theta axis ticks
+  ctx.fillStyle = '#3a6080';
+  ctx.font = '9px Share Tech Mono';
+  for (let i = -3; i <= 3; i++) {
+    const x = pad.l + ((i * thetaR + range) / (2 * range)) * gW;
+    if (x < pad.l || x > pad.l + gW) continue;
+    ctx.beginPath();
+    ctx.moveTo(x, pad.t + gH); ctx.lineTo(x, pad.t + gH + 4);
+    ctx.strokeStyle = '#1a3a5c'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillText((i).toFixed(0) + 'θᴿ', x - 8, pad.t + gH + 14);
+  }
+
+  // Axis labels
+  ctx.fillStyle = '#5a8ab0';
+  ctx.font = '10px Exo 2';
+  ctx.fillText('I / I₀', 4, pad.t + 10);
+  ctx.fillText('Angular position θ', pad.l + gW / 2 - 40, H - 4);
+  ctx.fillText('Intensity (%)', 2, pad.t + gH / 2);
+
+  // Rayleigh position markers
+  const tToX = t => pad.l + ((t + range) / (2 * range)) * gW;
+  const iToY = i => pad.t + gH - norm(i) * gH;
+
+  // Draw dashed Rayleigh limit lines
+  ctx.setLineDash([4, 3]);
+  ctx.strokeStyle = 'rgba(0,212,255,0.4)';
+  ctx.lineWidth = 1;
+  [-1, 1].forEach(s => {
+    const x = tToX(s * dTheta / 2);
+    ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, pad.t + gH); ctx.stroke();
+  });
+  ctx.setLineDash([]);
+
+  // λ₁ pattern (yellow-orange)
+  ctx.beginPath(); ctx.strokeStyle = '#ffcc44'; ctx.lineWidth = 1.2;
+  for (let i = 0; i < N; i++) {
+    const x = tToX(thetas[i]);
+    const y = iToY(I1[i] * (maxI || 1) / 2); // each contributes half
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  // λ₂ pattern (orange-red)
+  ctx.beginPath(); ctx.strokeStyle = '#ff8844'; ctx.lineWidth = 1.2;
+  for (let i = 0; i < N; i++) {
+    const x = tToX(thetas[i]);
+    const y = iToY(I2[i] * (maxI || 1) / 2);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  // Combined (white / glow)
+  ctx.shadowBlur = state.mode === 'real' ? 3 : 6;
+  ctx.shadowColor = '#00d4ff';
+  ctx.beginPath(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+  for (let i = 0; i < N; i++) {
+    const x = tToX(thetas[i]);
+    const y = iToY(It[i]);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // Fill area under combined curve
+  ctx.beginPath();
+  for (let i = 0; i < N; i++) {
+    const x = tToX(thetas[i]);
+    const y = iToY(It[i]);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  }
+  ctx.lineTo(tToX(thetas[N-1]), pad.t + gH);
+  ctx.lineTo(tToX(thetas[0]), pad.t + gH);
+  ctx.closePath();
+  const grad = ctx.createLinearGradient(0, pad.t, 0, pad.t + gH);
+  grad.addColorStop(0, 'rgba(0,212,255,0.12)');
+  grad.addColorStop(1, 'rgba(0,212,255,0)');
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Border
+  ctx.strokeStyle = '#1a3a5c';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(pad.l, pad.t, gW, gH);
+
+  // Compute dip at centre (between two peaks)
+  const centreI = combinedIntensity(0, state.a, state.lam1, state.lam2,
+    angularSep(state.D, state.d)).Itotal;
+  const dipPct = (1 - norm(centreI)) * 100;
+  document.getElementById('mDip').textContent =
+    dipPct.toFixed(1) + '%' + (dipPct > 14 ? ' ↓resolved' : dipPct < 5 ? ' ↑unresolved' : ' ≈limit');
+}
+
+// ══════════════════════════════════════════════════════════
+//  RENDER: EYEPIECE VIEW
+// ══════════════════════════════════════════════════════════
+function renderEyepiece() {
+  const W = cvEye.width, H = cvEye.height;
+  const ctx = ctxE;
+  ctx.clearRect(0, 0, W, H);
+
+  // Circular aperture mask
+  const cx = W / 2, cy = H / 2;
+  const r = Math.min(W, H) * 0.42;
+
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, W, H);
+
+  // Compute the two source positions
+  const dTheta = angularSep(state.D, state.d);
+  const thetaR = rayleighAngle((state.lam1 + state.lam2) / 2, state.a);
+  const scale  = r / (thetaR * 2.5) * state.zoom;
+  const sep_px = dTheta * scale;
+
+  const img = ctx.createImageData(W, H);
+  const data = img.data;
+
+  // Airy disk width in pixels ~ lambda/a * scale
+  const diskWidth = thetaR * scale;
+
+  for (let py = 0; py < H; py++) {
+    for (let px = 0; px < W; px++) {
+      const dx = px - cx, dy = py - cy;
+      if (dx * dx + dy * dy > r * r) { /* outside aperture: black */ continue; }
+
+      // Angular coords of this pixel
+      const ty = dy / scale;
+
+      // Two Airy disks (circular: use 2D distance)
+      const r1sq = ((px - (cx - sep_px / 2)) ** 2 + (py - cy) ** 2);
+      const r2sq = ((px - (cx + sep_px / 2)) ** 2 + (py - cy) ** 2);
+
+      const th1 = Math.sqrt(r1sq) / scale;
+      const th2 = Math.sqrt(r2sq) / scale;
+
+      const I1 = fraunhofer(th1, state.a, state.lam1);
+      const I2 = fraunhofer(th2, state.a, state.lam2);
+      const I  = I1 + I2;
+
+      const gamma = state.mode === 'real' ? 0.55 : 0.45;
+      let b = logBright(I / 2, gamma);
+
+      // Noise
+      if (state.mode === 'real') {
+        b += (Math.random() - 0.5) * state.noiseAmt * 0.4;
+        b = Math.max(0, Math.min(1, b));
+      }
+
+      const [r1c, g1c, b1c] = wavToRGB(state.lam1 / 1e-9);
+      const [r2c, g2c, b2c] = wavToRGB(state.lam2 / 1e-9);
+
+      const idx = (py * W + px) * 4;
+      data[idx]     = Math.min(255, (r1c * I1 * b + r2c * I2 * b) / (I + 0.001) * 2.4 | 0);
+      data[idx + 1] = Math.min(255, (g1c * I1 * b + g2c * I2 * b) / (I + 0.001) * 2.4 | 0);
+      data[idx + 2] = Math.min(255, (b1c * I1 * b + b2c * I2 * b) / (I + 0.001) * 2.4 | 0);
+      data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  // Gaussian blur for real mode (optical imperfections)
+  if (state.mode === 'real') {
+    ctx.filter = 'blur(1.2px)';
+    ctx.drawImage(cvEye, 0, 0);
+    ctx.filter = 'none';
+  }
+
+  // Circular aperture vignette
+  const vgrad = ctx.createRadialGradient(cx, cy, r * 0.7, cx, cy, r);
+  vgrad.addColorStop(0, 'rgba(0,0,0,0)');
+  vgrad.addColorStop(1, 'rgba(0,0,0,0.85)');
+  ctx.fillStyle = vgrad;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+
+  // Aperture ring
+  ctx.strokeStyle = 'rgba(0,212,255,0.25)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+
+  // Crosshair
+  ctx.strokeStyle = 'rgba(0,212,255,0.15)';
+  ctx.lineWidth = 0.5;
+  ctx.setLineDash([3, 5]);
+  ctx.beginPath(); ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy); ctx.stroke();
+  ctx.setLineDash([]);
+
+  document.getElementById('zoomLabel').textContent =
+    (state.zoom * 100).toFixed(0) + '%';
+}
+
+// ══════════════════════════════════════════════════════════
+//  RENDER: 2D AIRY DISK (top-down pixel intensity)
+// ══════════════════════════════════════════════════════════
+function renderAiry() {
+  const W = cvAiry.width, H = cvAiry.height;
+  const ctx = ctxA;
+  const img = ctx.createImageData(W, H);
+  const data = img.data;
+
+  const cx = W / 2, cy = H / 2;
+  const thetaR = rayleighAngle((state.lam1 + state.lam2) / 2, state.a);
+  const scale  = (Math.min(W, H) * 0.4) / (thetaR * 2.5) * state.zoom;
+
+  const [r1, g1, b1] = wavToRGB(state.lam1 / 1e-9);
+  const [r2, g2, b2] = wavToRGB(state.lam2 / 1e-9);
+
+  for (let py = 0; py < H; py++) {
+    for (let px = 0; px < W; px++) {
+      const rx = px - cx, ry = py - cy;
+      const th = Math.sqrt(rx * rx + ry * ry) / scale;
+      const I  = fraunhofer(th, state.a, (state.lam1 + state.lam2) / 2);
+      const b  = logBright(I, 0.42);
+
+      const noise = state.mode === 'real' ? (Math.random() - 0.5) * state.noiseAmt * 0.5 : 0;
+      const bv    = Math.max(0, Math.min(1, b + noise));
+
+      const idx = (py * W + px) * 4;
+      data[idx]     = (r1 * 0.55 + r2 * 0.45) * bv | 0;
+      data[idx + 1] = (g1 * 0.55 + g2 * 0.45) * bv | 0;
+      data[idx + 2] = (b1 * 0.55 + b2 * 0.45) * bv | 0;
+      data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  // Rayleigh ring
+  const ringR = thetaR * scale;
+  ctx.strokeStyle = 'rgba(0,212,255,0.3)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([3, 4]);
+  ctx.beginPath(); ctx.arc(cx, cy, ringR, 0, Math.PI * 2); ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.fillStyle = 'rgba(0,212,255,0.5)';
+  ctx.font = '8px Share Tech Mono';
+  ctx.fillText('1st min', cx + ringR * 0.72, cy - ringR * 0.72);
+}
+
+// ══════════════════════════════════════════════════════════
+//  RENDER: OPTICAL BENCH DIAGRAM
+// ══════════════════════════════════════════════════════════
+function renderBench() {
+  const W = cvBench.width, H = cvBench.height;
+  const ctx = ctxB;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#070d14';
+  ctx.fillRect(0, 0, W, H);
+
+  const t = state.animT;
+  const mid = H / 2;
+
+  // ── Optical rail ──
+  ctx.strokeStyle = '#1a3a5c';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(10, mid + 22); ctx.lineTo(W - 10, mid + 22); ctx.stroke();
+
+  // ── Source: Two point sources ──
+  const srcX = 26;
+  const dTheta = angularSep(state.D, state.d);
+  const thetaR = rayleighAngle((state.lam1 + state.lam2) / 2, state.a);
+  const srcSep = Math.min(20, Math.max(4, (dTheta / thetaR) * 12));
+
+  ctx.fillStyle = '#ffcc44';
+  ctx.shadowBlur = 8 + 2 * Math.sin(t * 0.04);
+  ctx.shadowColor = '#ffcc44';
+  ctx.beginPath(); ctx.arc(srcX, mid - srcSep / 2, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ff8844';
+  ctx.shadowColor = '#ff8844';
+  ctx.beginPath(); ctx.arc(srcX, mid + srcSep / 2, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // Source label
+  ctx.fillStyle = '#5a8ab0'; ctx.font = '8px Share Tech Mono';
+  ctx.fillText('SRC', srcX - 10, mid + 36);
+
+  // ── Diverging rays (to slit) ──
+  const slitX = 80;
+  const slitH = 20;
+  [[srcX, mid - srcSep/2, '#ffcc44'],[srcX, mid + srcSep/2,'#ff8844']].forEach(([sx,sy,col]) => {
+    ctx.strokeStyle = col.replace(')', ',0.3)').replace('rgb', 'rgba').replace('#','rgba(').trim();
+    // quick color parse
+    ctx.strokeStyle = col + '55';
+    ctx.lineWidth = 0.8;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(slitX, mid - slitH / 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(slitX, mid + slitH / 2); ctx.stroke();
+    ctx.setLineDash([]);
+  });
+
+  // ── Slit ──
+  ctx.strokeStyle = '#00d4ff';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(slitX, mid - slitH / 2 - 12); ctx.lineTo(slitX, mid - slitH / 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(slitX, mid + slitH / 2); ctx.lineTo(slitX, mid + slitH / 2 + 12); ctx.stroke();
+  ctx.fillStyle = '#5a8ab0'; ctx.font = '8px Share Tech Mono';
+  ctx.fillText('SLIT', slitX - 10, mid + 36);
+  // aperture label
+  ctx.fillStyle = '#00d4ff'; ctx.font = '7px Share Tech Mono';
+  ctx.fillText('a=' + (state.a * 100).toFixed(1) + 'cm', slitX - 14, mid - slitH/2 - 16);
+
+  // ── Rays through aperture → lens ──
+  const lensX = W * 0.55;
+  const lensH = 30;
+
+  // Animated diffraction fan
+  const fanRays = 7;
+  for (let i = 0; i < fanRays; i++) {
+    const frac = i / (fanRays - 1);
+    const alpha = (0.15 + 0.5 * (1 - Math.abs(frac - 0.5) * 2));
+    ctx.strokeStyle = `rgba(0,212,255,${alpha.toFixed(2)})`;
+    ctx.lineWidth = 0.7;
+    const endY = (mid - lensH) + frac * lensH * 2;
+    ctx.beginPath(); ctx.moveTo(slitX, mid); ctx.lineTo(lensX, endY); ctx.stroke();
+  }
+
+  // ── Lens ──
+  ctx.strokeStyle = '#00d4ff';
+  ctx.lineWidth = 2;
+  // lens shape (biconvex)
+  ctx.beginPath();
+  ctx.moveTo(lensX - 4, mid - lensH);
+  ctx.bezierCurveTo(lensX + 8, mid - lensH / 2, lensX + 8, mid + lensH / 2, lensX - 4, mid + lensH);
+  ctx.bezierCurveTo(lensX - 14, mid + lensH / 2, lensX - 14, mid - lensH / 2, lensX - 4, mid - lensH);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(0,212,255,0.07)';
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#5a8ab0'; ctx.font = '8px Share Tech Mono';
+  ctx.fillText('LENS', lensX - 12, mid + 36);
+
+  // ── Converging rays → detector ──
+  const detX = W - 22;
+  const detH = 22;
+  const dip = angularSep(state.D, state.d) / thetaR;
+  const resolved = dip > 1.0;
+  const col1 = '#ffcc44', col2 = '#ff8844';
+  const spot1Y = resolved ? mid - Math.min(12, dip * 6) : mid;
+  const spot2Y = resolved ? mid + Math.min(12, dip * 6) : mid;
+
+  [[col1, spot1Y],[col2, spot2Y]].forEach(([c, sy]) => {
+    ctx.strokeStyle = c + '88';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(lensX, mid - lensH); ctx.lineTo(detX, sy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(lensX, mid + lensH); ctx.lineTo(detX, sy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(lensX, mid); ctx.lineTo(detX, sy); ctx.stroke();
+  });
+
+  // ── Detector / focal plane ──
+  ctx.strokeStyle = '#00d4ff';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(detX, mid - detH - 8); ctx.lineTo(detX, mid + detH + 8); ctx.stroke();
+
+  // Spots on detector
+  ctx.shadowBlur = 6; ctx.shadowColor = col1;
+  ctx.fillStyle = col1;
+  ctx.beginPath(); ctx.arc(detX, spot1Y, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowColor = col2;
+  ctx.fillStyle = col2;
+  ctx.beginPath(); ctx.arc(detX, spot2Y, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#5a8ab0'; ctx.font = '8px Share Tech Mono';
+  ctx.fillText('FOCAL', detX - 14, mid + 36);
+
+  // ── Distance label ──
+  ctx.strokeStyle = '#1a3a5c'; ctx.lineWidth = 0.5;
+  ctx.fillStyle = '#3a6080'; ctx.font = '8px Share Tech Mono';
+  ctx.fillText('D = ' + state.D.toFixed(0) + 'm', (srcX + lensX) / 2 - 20, mid - 38);
+
+  // ── Aperture arrow ──
+  ctx.strokeStyle = '#00d4ff44'; ctx.lineWidth = 0.8;
+  ctx.beginPath(); ctx.moveTo(slitX, mid - slitH / 2); ctx.lineTo(slitX, mid + slitH / 2); ctx.stroke();
+}
+
+// ══════════════════════════════════════════════════════════
+//  UPDATE METRICS
+// ══════════════════════════════════════════════════════════
+function updateMetrics() {
+  const lamAvg  = (state.lam1 + state.lam2) / 2;
+  const thetaR  = rayleighAngle(lamAvg, state.a);
+  const dTheta  = angularSep(state.D, state.d);
+  const RPtheo  = state.a / lamAvg;
+  const RPprac  = state.D / state.d;
+  const errPct  = Math.abs(RPtheo - RPprac) / RPtheo * 100;
+  const minD    = 1.22 * lamAvg * state.D / state.a;
+  const ratio   = dTheta / thetaR;
+
+  document.getElementById('mTheta').textContent  =
+    (thetaR * 1e6).toFixed(2) + ' μrad';
+  document.getElementById('mRPtheo').textContent =
+    RPtheo.toFixed(0);
+  document.getElementById('mRPprac').textContent =
+    RPprac.toFixed(0);
+  document.getElementById('mErr').textContent    =
+    errPct.toFixed(1) + '%';
+  document.getElementById('mMinD').textContent   =
+    (minD * 1000).toFixed(2) + ' mm';
+
+  // Status
+  const badge = document.getElementById('statusBadge');
+  if (ratio > 1.08) {
+    badge.className = 'status-badge status-resolved';
+    badge.textContent = 'RESOLVED';
+  } else if (ratio >= 0.92) {
+    badge.className = 'status-badge status-limit';
+    badge.textContent = 'RAYLEIGH LIMIT';
+  } else {
+    badge.className = 'status-badge status-unresolved';
+    badge.textContent = 'UNRESOLVED';
+  }
+
+  // Metric colours
+  const errEl = document.getElementById('mErr');
+  errEl.className = 'value ' + (errPct < 5 ? 'good' : errPct < 15 ? '' : 'warn');
+
+  document.getElementById('infoStrip').textContent =
+    `θ_R = 1.22·λ/a = ${(thetaR*1e6).toFixed(3)} μrad  ·  Δθ = ${(dTheta*1e6).toFixed(3)} μrad  ·  ratio = ${ratio.toFixed(3)}`;
+}
+
+// ══════════════════════════════════════════════════════════
+//  RESIZE CANVASES TO ACTUAL PIXEL SIZE
+// ══════════════════════════════════════════════════════════
+function resizeAll() {
+  [cvBench, cvEye, cvAiry].forEach(cv => {
+    cv.width  = cv.offsetWidth  * devicePixelRatio;
+    cv.height = cv.offsetHeight * devicePixelRatio;
+    cv.getContext('2d').scale(devicePixelRatio, devicePixelRatio);
+  });
+  cvGraph.width  = cvGraph.offsetWidth  * devicePixelRatio;
+  cvGraph.height = cvGraph.offsetHeight * devicePixelRatio;
+  cvGraph.getContext('2d').scale(devicePixelRatio, devicePixelRatio);
+}
+
+function renderAll() {
+  updateMetrics();
+  renderGraph();
+  renderEyepiece();
+  renderAiry();
+  renderBench();
+}
+
+// ══════════════════════════════════════════════════════════
+//  CONTROLS / SLIDERS
+// ══════════════════════════════════════════════════════════
+function bindSlider(id, labelId, transform, stateKey, fmt) {
+  const el = document.getElementById(id);
+  const lb = document.getElementById(labelId);
+  el.addEventListener('input', () => {
+    const v = transform(parseFloat(el.value));
+    state[stateKey] = v;
+    lb.textContent  = fmt(v);
+    renderAll();
+  });
+}
+
+bindSlider('slA',   'lblA',   v => v / 100,      'a',    v => (v*100).toFixed(1) + ' cm');
+bindSlider('slL1',  'lblL1',  v => v * 1e-9,     'lam1', v => (v/1e-9).toFixed(1) + ' nm');
+bindSlider('slL2',  'lblL2',  v => v * 1e-9,     'lam2', v => (v/1e-9).toFixed(1) + ' nm');
+bindSlider('slD',   'lblD',   v => v,             'D',    v => v.toFixed(0) + ' m');
+bindSlider('slSep', 'lblSep', v => v / 1000,     'd',    v => (v*1000).toFixed(1) + ' mm');
+bindSlider('slZoom','lblZoom',v => v,             'zoom', v => v.toFixed(1) + '×');
+
+// ══════════════════════════════════════════════════════════
+//  MODE TOGGLE
+// ══════════════════════════════════════════════════════════
+function setMode(m) {
+  state.mode = m;
+  document.getElementById('btnIdeal').classList.toggle('active', m === 'ideal');
+  document.getElementById('btnReal').classList.toggle('active', m === 'real');
+  renderAll();
+}
+
+// ══════════════════════════════════════════════════════════
+//  EXPORT CSV
+// ══════════════════════════════════════════════════════════
+function exportCSV() {
+  const N = 500;
+  const { thetas, I1arr, I2arr, Itarr } =
+    buildProfile(state.a, state.lam1, state.lam2, state.D, state.d, N);
+  let csv = 'theta_rad,I1,I2,I_total\n';
+  for (let i = 0; i < N; i++) {
+    csv += `${thetas[i].toExponential(6)},${I1arr[i].toFixed(6)},${I2arr[i].toFixed(6)},${Itarr[i].toFixed(6)}\n`;
+  }
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const a    = document.createElement('a');
+  a.href     = URL.createObjectURL(blob);
+  a.download = `rayleigh_diffraction_a${(state.a*100).toFixed1}cm.csv`;
+  a.click();
+}
+
+// ══════════════════════════════════════════════════════════
+//  ANIMATION LOOP (bench only, low frequency)
+// ══════════════════════════════════════════════════════════
+let lastAnim = 0;
+function animLoop(ts) {
+  state.animT = ts;
+  if (ts - lastAnim > 50) {   // ~20 fps for bench animation
+    renderBench();
+    lastAnim = ts;
+  }
+  requestAnimationFrame(animLoop);
+}
+
+// ══════════════════════════════════════════════════════════
+//  INIT
+// ══════════════════════════════════════════════════════════
+window.addEventListener('load', () => {
+  // Give layout time to settle
+  setTimeout(() => {
+    resizeAll();
+    renderAll();
+    requestAnimationFrame(animLoop);
+  }, 80);
+});
+
+window.addEventListener('resize', () => {
+  resizeAll();
+  renderAll();
+});
+</script>
+</body>
+</html>
